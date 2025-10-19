@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chat P2P Simple</title>
+<style>
+  body{font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0;background:#071125;color:#fff;}
+  #messages{border:1px solid #555;width:90%;max-width:600px;height:300px;overflow-y:auto;padding:10px;margin-bottom:10px;}
+  .msg{margin:5px 0;padding:6px 10px;border-radius:6px;max-width:70%;}
+  .user{background:#4caf50;color:#000;margin-left:auto;}
+  .peer{background:#2196f3;margin-right:auto;}
+  #inputMsg{width:70%;padding:6px;}
+  button{padding:6px 10px;margin-left:5px;}
+  #sessionArea{margin-bottom:10px;display:flex;flex-direction:column;align-items:center;gap:5px;}
+  #sessionInput{width:80%;padding:6px;}
+</style>
+</head>
+<body>
+<h2>Chat P2P Simple</h2>
+<div id="sessionArea">
+  <button id="createBtn">Créer Chat</button>
+  <input id="sessionInput" placeholder="Code du chat" readonly />
+  <button id="joinBtn">Rejoindre Chat</button>
+</div>
+<div id="messages"></div>
+<div>
+  <input id="inputMsg" placeholder="Écris un message" />
+  <button id="sendBtn">Envoyer</button>
+</div>
+
+<script>
+let pc;
+let dataChannel;
+const messagesEl = document.getElementById('messages');
+const input = document.getElementById('inputMsg');
+const sendBtn = document.getElementById('sendBtn');
+const createBtn = document.getElementById('createBtn');
+const joinBtn = document.getElementById('joinBtn');
+const sessionInput = document.getElementById('sessionInput');
+
+function logMsg(text, cls){
+  const div = document.createElement('div');
+  div.textContent = text;
+  div.className = 'msg '+cls;
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function setupDataChannel(){
+  dataChannel.onmessage = e => logMsg(e.data, 'peer');
+  dataChannel.onopen = () => console.log('DataChannel ouvert');
+  dataChannel.onclose = () => console.log('DataChannel fermé');
+}
+
+async function createChat(){
+  pc = new RTCPeerConnection();
+  dataChannel = pc.createDataChannel('chat');
+  setupDataChannel();
+
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  // Le code à partager est le SDP encodé en base64
+  const code = btoa(JSON.stringify(pc.localDescription));
+  sessionInput.value = code;
+  logMsg('Chat créé. Partage ce code avec ton ami.', 'peer');
+}
+
+async function joinChat(){
+  const code = sessionInput.value.trim();
+  if(!code) return;
+  const offerDesc = JSON.parse(atob(code));
+  pc = new RTCPeerConnection();
+  pc.ondatachannel = e => {
+    dataChannel = e.channel;
+    setupDataChannel();
+  };
+  await pc.setRemoteDescription(offerDesc);
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+  // L'autre utilisateur doit recevoir ce code pour finaliser (copier/coller)
+  const answerCode = btoa(JSON.stringify(pc.localDescription));
+  sessionInput.value = answerCode;
+  logMsg('Chat rejoint. Donne ce code à l'autre pour compléter la connexion.', 'peer');
+}
+
+sendBtn.addEventListener('click', ()=>{
+  const msg = input.value.trim();
+  if(!msg || !dataChannel || dataChannel.readyState !== 'open') return;
+  dataChannel.send(msg);
+  logMsg(msg, 'user');
+  input.value = '';
+});
+
+createBtn.addEventListener('click', createChat);
+joinBtn.addEventListener('click', joinChat);
+input.addEventListener('keydown', e => { if(e.key==='Enter') sendBtn.click(); });
+</script>
+</body>
+</html>
